@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Terminal as TerminalIcon } from 'lucide-react';
+import { useLocale } from '../core/i18n';
 import type { TerminalLine, TerminalLineKind } from '../core/types';
 
 export interface TerminalProps {
@@ -54,6 +55,7 @@ export function Terminal({
   const [historyIdx, setHistoryIdx] = useState<number>(-1);
   const [draft, setDraft] = useState('');
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  const { t } = useLocale();
 
   const inputRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -161,7 +163,7 @@ export function Terminal({
           <span className="font-sans font-medium text-slate-200">Terminal</span>
         </div>
         <span className="hidden font-sans text-[11px] text-slate-500 sm:inline">
-          Tab gợi ý · ↑↓ lịch sử · Ctrl+L xóa
+          {t.terminal.shortcutHint}
         </span>
       </div>
 
@@ -193,7 +195,7 @@ export function Terminal({
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
-            placeholder="Nhập lệnh (vd: git status, help)..."
+            placeholder={t.terminal.placeholder}
             className="w-full bg-transparent text-slate-100 placeholder-slate-600 outline-none"
           />
         </div>

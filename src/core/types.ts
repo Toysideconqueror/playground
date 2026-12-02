@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import type { LocalizedText } from './i18n';
 
 export type TrackId = string;
 export type TrackMode = 'sandbox' | 'challenge';
@@ -30,7 +31,7 @@ export interface ExecuteResult<TState> {
 }
 
 export interface ChecklistItem {
-  label: string;
+  label: LocalizedText;
   done: boolean;
 }
 
@@ -41,10 +42,10 @@ export interface ValidationResult {
 
 export interface ChallengeDefinition<TState> {
   id: string;
-  title: string;
-  summary: string;
-  instructions: string[];
-  hints: string[];
+  title: LocalizedText;
+  summary: LocalizedText;
+  instructions: LocalizedText[];
+  hints: LocalizedText[];
   createInitialState: () => TState;
   validate: (state: TState) => ValidationResult;
 }
@@ -59,7 +60,7 @@ export interface TrackEngine<TState> {
 export interface LearningTrack<TState> {
   id: TrackId;
   name: string;
-  description: string;
+  description: LocalizedText;
   runtimeLabel: string;
   engine: TrackEngine<TState>;
   challenges: ChallengeDefinition<TState>[];

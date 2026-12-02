@@ -1,5 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createHistory, pushHistory, resetHistory, undoHistory } from '../core/history';
+import {
+  LocaleContext,
+  UI_STRINGS,
+  loadLocale,
+  resolveLocalizedText,
+  saveLocale,
+  type Locale,
+} from '../core/i18n';
 import { loadCompletedChallenges, markChallengeCompleted } from '../core/storage';
 import type { AnyLearningTrack, TerminalLine } from '../core/types';
 import { ChallengeBanner } from './ChallengeBanner';
@@ -12,14 +20,16 @@ export interface PlaygroundShellProps {
   initialTrackId: string;
 }
 
-function welcomeLines(trackName: string, subtitle: string): TerminalLine[] {
+function welcomeLines(trackName: string, subtitle: string, locale: Locale): TerminalLine[] {
+  const strings = UI_STRINGS[locale].terminal;
   return [
-    { text: `GitPlay — ${trackName} Interactive Playground (${subtitle})`, kind: 'info' },
-    { text: 'Gõ "help" để xem danh sách lệnh, hoặc bắt đầu với "git status".', kind: 'info' },
+    { text: strings.welcomeTitle(trackName, subtitle), kind: 'info' },
+    { text: strings.welcomeHint, kind: 'info' },
   ];
 }
 
 export function PlaygroundShell({ tracks, initialTrackId }: PlaygroundShellProps) {
+  const [locale, setLocaleState] = useState<Locale>(() => loadLocale());
   const [activeTrackId, setActiveTrackId] = useState(initialTrackId);
   const activeTrack = useMemo(
     () => tracks.find((t) => t.id === activeTrackId) ?? tracks[0],
@@ -31,7 +41,7 @@ export function PlaygroundShell({ tracks, initialTrackId }: PlaygroundShellProps
     createHistory(activeTrack.engine.createSandboxState())
   );
   const [lines, setLines] = useState<TerminalLine[]>(() =>
-    welcomeLines(activeTrack.name, 'Sandbox tự do')
+    welcomeLines(activeTrack.name, UI_STRINGS[loadLocale()].terminal.sandboxSubtitle, loadLocale())
   );
   const [lastCommand, setLastCommand] = useState<string | undefined>(undefined);
   const [completedIds, setCompletedIds] = useState<string[]>(() =>
@@ -39,6 +49,15 @@ export function PlaygroundShell({ tracks, initialTrackId }: PlaygroundShellProps
   );
   const [helpOpen, setHelpOpen] = useState(false);
   const [sessionEpoch, setSessionEpoch] = useState(0);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+
+  const setLocale = (next: Locale) => {
+    saveLocale(next);
+    setLocaleState(next);
+  };
 
   const activeChallenge = useMemo(() => {
     if (!selectedModeValue.startsWith('challenge:')) return null;
@@ -64,12 +83,12 @@ export function PlaygroundShell({ tracks, initialTrackId }: PlaygroundShellProps
       const ch = track.challenges.find((c) => c.id === cid);
       if (ch) {
         setHistory(resetHistory(ch.createInitialState()));
-        setLines(welcomeLines(track.name, ch.title));
+        setLines(welcomeLines(track.name, resolveLocalizedText(ch.title, locale), locale));
         return;
       }
     }
     setHistory(resetHistory(track.engine.createSandboxState()));
-    setLines(welcomeLines(track.name, 'Sandbox tự do'));
+    setLines(welcomeLines(track.name, UI_STRINGS[locale].terminal.sandboxSubtitle, locale));
   };
 
   const handleSelectTrack = (trackId: string) => {
@@ -117,7 +136,7 @@ export function PlaygroundShell({ tracks, initialTrackId }: PlaygroundShellProps
     setHistory((prev) => undoHistory(prev));
     setLines((prev) => [
       ...prev,
-      { text: '# [Undo] Đã quay lại trạng thái trước đó.', kind: 'info' },
+      { text: UI_STRINGS[locale].terminal.undoNotice, kind: 'info' },
     ]);
   };
 
@@ -135,58 +154,62 @@ export function PlaygroundShell({ tracks, initialTrackId }: PlaygroundShellProps
   const Visualizer = activeTrack.Visualizer;
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#0b1120] text-slate-100">
-      <TopBar
-        tracks={tracks}
-        activeTrack={activeTrack}
-        onSelectTrack={handleSelectTrack}
-        selectedModeValue={selectedModeValue}
-        onChangeMode={(val) => loadMode(activeTrack, val)}
-        completedChallengeIds={completedIds}
-        canUndo={history.past.length > 0}
-        onUndo={handleUndo}
-        onReset={handleReset}
-        onOpenHelp={() => setHelpOpen(true)}
-      />
+    <LocaleContext.Provider value={{ locale, setLocale }}>
+      <div className="flex h-screen flex-col overflow-hidden bg-[#0b1120] text-slate-100">
+        <TopBar
+          tracks={tracks}
+          activeTrack={activeTrack}
+          onSelectTrack={handleSelectTrack}
+          selectedModeValue={selectedModeValue}
+          onChangeMode={(val) => loadMode(activeTrack, val)}
+          completedChallengeIds={completedIds}
+          canUndo={history.past.length > 0}
+          onUndo={handleUndo}
+          onReset={handleReset}
+          onOpenHelp={() => setHelpOpen(true)}
+        />
 
-      <main className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[44%_56%]">
-        {/* Left Pane: Challenge Instructions (if active) + Interactive Terminal */}
-        <div className="flex min-h-0 flex-col border-b border-slate-800 lg:border-r lg:border-b-0">
-          {activeChallenge && validation && (
-            <ChallengeBanner
-              key={activeChallenge.id}
-              challenge={activeChallenge}
-              validation={validation}
-              hasNextChallenge={
-                activeChallengeIndex >= 0 &&
-                activeChallengeIndex + 1 < activeTrack.challenges.length
-              }
-              onNextChallenge={handleNextChallenge}
-            />
-          )}
-          <div className="min-h-0 flex-1">
-            <Terminal
-              lines={lines}
-              prompt={activeTrack.engine.getPrompt(history.present)}
-              onSubmit={handleSubmitCommand}
-              onClear={() => setLines([])}
-              getCompletions={(input) => activeTrack.engine.getCompletions(history.present, input)}
-              resetToken={sessionEpoch}
+        <main className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[44%_56%]">
+          {/* Left Pane: Challenge Instructions (if active) + Interactive Terminal */}
+          <div className="flex min-h-0 flex-col border-b border-slate-800 lg:border-r lg:border-b-0">
+            {activeChallenge && validation && (
+              <ChallengeBanner
+                key={activeChallenge.id}
+                challenge={activeChallenge}
+                validation={validation}
+                hasNextChallenge={
+                  activeChallengeIndex >= 0 &&
+                  activeChallengeIndex + 1 < activeTrack.challenges.length
+                }
+                onNextChallenge={handleNextChallenge}
+              />
+            )}
+            <div className="min-h-0 flex-1">
+              <Terminal
+                lines={lines}
+                prompt={activeTrack.engine.getPrompt(history.present)}
+                onSubmit={handleSubmitCommand}
+                onClear={() => setLines([])}
+                getCompletions={(input) =>
+                  activeTrack.engine.getCompletions(history.present, input)
+                }
+                resetToken={sessionEpoch}
+              />
+            </div>
+          </div>
+
+          {/* Right Pane: Track Visualizer (Working/Staging + Commit DAG for Git) */}
+          <div className="min-h-0">
+            <Visualizer
+              key={`${activeTrack.id}:${selectedModeValue}:${sessionEpoch}`}
+              state={history.present}
+              lastCommand={lastCommand}
             />
           </div>
-        </div>
+        </main>
 
-        {/* Right Pane: Track Visualizer (Working/Staging + Commit DAG for Git) */}
-        <div className="min-h-0">
-          <Visualizer
-            key={`${activeTrack.id}:${selectedModeValue}:${sessionEpoch}`}
-            state={history.present}
-            lastCommand={lastCommand}
-          />
-        </div>
-      </main>
-
-      <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
-    </div>
+        <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
+      </div>
+    </LocaleContext.Provider>
   );
 }

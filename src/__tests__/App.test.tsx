@@ -34,4 +34,36 @@ describe('App end-to-end flow', () => {
     await user.click(screen.getByRole('button', { name: /reset/i }));
     expect(screen.queryByText(/Hoàn thành/i)).not.toBeInTheDocument();
   });
+
+  it('switches UI, challenges, visualizer, and help modal between VI and EN and persists locale', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Default Vietnamese UI
+    expect(screen.getByText('Working tree sạch')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /hướng dẫn câu lệnh/i })).toBeInTheDocument();
+
+    // Switch to English
+    await user.click(screen.getByRole('button', { name: 'EN' }));
+    expect(screen.getByText('Working tree clean')).toBeInTheDocument();
+    expect(localStorage.getItem('git-playground:locale')).toBe('en');
+
+    // Challenge 1 renders in English
+    const modeSelect = screen.getByRole('combobox', { name: /practice mode/i });
+    await user.selectOptions(modeSelect, 'challenge:first-commit');
+    expect(
+      screen.getByRole('heading', { name: /Lesson 1: First Commit Lifecycle/i })
+    ).toBeInTheDocument();
+
+    // Help modal renders in English
+    await user.click(screen.getByRole('button', { name: /command reference/i }));
+    expect(screen.getByText('Supported Command Reference')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    // Switch back to Vietnamese
+    await user.click(screen.getByRole('button', { name: 'VI' }));
+    expect(
+      screen.getByRole('heading', { name: /Bài 1: Vòng đời Commit đầu tiên/i })
+    ).toBeInTheDocument();
+  });
 });

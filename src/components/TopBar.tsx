@@ -1,4 +1,5 @@
 import { GitBranch, HelpCircle, RotateCcw, Undo2 } from 'lucide-react';
+import { useLocale } from '../core/i18n';
 import type { AnyLearningTrack } from '../core/types';
 
 export interface TopBarProps {
@@ -26,6 +27,7 @@ export function TopBar({
   onReset,
   onOpenHelp,
 }: TopBarProps) {
+  const { locale, setLocale, t, resolveText } = useLocale();
   const completedSet = new Set(completedChallengeIds);
   const completedCount = activeTrack.challenges.filter((c) => completedSet.has(c.id)).length;
 
@@ -50,9 +52,9 @@ export function TopBar({
 
         {/* Track Selector (multi-track Coddy-style extensibility) */}
         <label className="flex items-center gap-1.5 text-xs text-slate-400">
-          <span className="hidden sm:inline">Môn học:</span>
+          <span className="hidden sm:inline">{t.topBar.trackLabel}</span>
           <select
-            aria-label="Chọn môn học"
+            aria-label={t.topBar.trackSelectAria}
             value={activeTrack.id}
             onChange={(e) => onSelectTrack(e.target.value)}
             className="rounded-md border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-100 outline-none focus:border-sky-500"
@@ -63,28 +65,26 @@ export function TopBar({
               </option>
             ))}
             <option value="__coming_soon__" disabled>
-              Python / JS / SQL (Sắp ra mắt)
+              {t.topBar.comingSoonTrack}
             </option>
           </select>
         </label>
 
         {/* Mode / Challenge Selector */}
         <label className="flex items-center gap-1.5 text-xs text-slate-400">
-          <span className="hidden sm:inline">Chế độ:</span>
+          <span className="hidden sm:inline">{t.topBar.modeLabel}</span>
           <select
-            aria-label="Chế độ thực hành"
+            aria-label={t.topBar.modeSelectAria}
             value={selectedModeValue}
             onChange={(e) => onChangeMode(e.target.value)}
             className="max-w-[260px] rounded-md border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-100 outline-none focus:border-sky-500"
           >
-            <option value="sandbox">Sandbox tự do (Free Playground)</option>
-            <optgroup
-              label={`Bài tập thực hành (${completedCount}/${activeTrack.challenges.length})`}
-            >
+            <option value="sandbox">{t.topBar.sandboxOption}</option>
+            <optgroup label={t.topBar.challengesGroupLabel(completedCount, activeTrack.challenges.length)}>
               {activeTrack.challenges.map((ch) => (
                 <option key={ch.id} value={`challenge:${ch.id}`}>
                   {completedSet.has(ch.id) ? '✓ ' : '○ '}
-                  {ch.title}
+                  {resolveText(ch.title)}
                 </option>
               ))}
             </optgroup>
@@ -92,13 +92,44 @@ export function TopBar({
         </label>
       </div>
 
-      {/* Action Buttons */}
+      {/* Action Buttons + Language Switch */}
       <div className="flex items-center gap-2">
+        <div
+          role="group"
+          aria-label={t.topBar.languageGroupAria}
+          className="inline-flex items-center rounded-md border border-slate-700/80 bg-slate-900 p-0.5 text-[11px] font-semibold"
+        >
+          <button
+            type="button"
+            aria-pressed={locale === 'vi'}
+            onClick={() => setLocale('vi')}
+            className={`rounded px-2 py-1 transition ${
+              locale === 'vi'
+                ? 'bg-sky-500 text-slate-950'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            VI
+          </button>
+          <button
+            type="button"
+            aria-pressed={locale === 'en'}
+            onClick={() => setLocale('en')}
+            className={`rounded px-2 py-1 transition ${
+              locale === 'en'
+                ? 'bg-sky-500 text-slate-950'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            EN
+          </button>
+        </div>
+
         <button
           type="button"
           onClick={onUndo}
           disabled={!canUndo}
-          aria-label="Undo lệnh vừa thực hiện"
+          aria-label={t.topBar.undoAria}
           className="inline-flex items-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Undo2 className="h-3.5 w-3.5" />
@@ -108,7 +139,7 @@ export function TopBar({
         <button
           type="button"
           onClick={onReset}
-          aria-label="Reset môi trường"
+          aria-label={t.topBar.resetAria}
           className="inline-flex items-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
         >
           <RotateCcw className="h-3.5 w-3.5" />
@@ -118,11 +149,11 @@ export function TopBar({
         <button
           type="button"
           onClick={onOpenHelp}
-          aria-label="Mở hướng dẫn câu lệnh"
+          aria-label={t.topBar.helpAria}
           className="inline-flex items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-xs font-medium text-sky-300 transition hover:bg-sky-500/20"
         >
           <HelpCircle className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Tra cứu lệnh</span>
+          <span className="hidden sm:inline">{t.topBar.helpLabel}</span>
         </button>
       </div>
     </header>

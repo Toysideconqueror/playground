@@ -9,6 +9,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { useLocale } from '../../core/i18n';
 import { computeDagLayout } from './dagLayout';
 import { computeWorkingStatus } from './refs';
 import type { GitState } from './types';
@@ -24,6 +25,7 @@ type PreviewTarget =
   | { source: 'commit'; file: string; commitId: string };
 
 export function GitVisualizer({ state }: GitVisualizerProps) {
+  const { t } = useLocale();
   const [selectedCommitId, setSelectedCommitId] = useState<string | null>(null);
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -66,7 +68,7 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
         content:
           previewTarget.file in state.workingDir
             ? state.workingDir[previewTarget.file]
-            : '(đã xóa khỏi Working Tree)',
+            : t.visualizer.deletedFromWorking,
       };
     }
     if (previewTarget.source === 'staged') {
@@ -77,7 +79,7 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
         content:
           previewTarget.file in state.stagingArea
             ? state.stagingArea[previewTarget.file]
-            : '(đã stage lệnh xóa file)',
+            : t.visualizer.stagedDelete,
       };
     }
     const commit = state.commits[previewTarget.commitId];
@@ -86,7 +88,7 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
       name: `${previewTarget.file} @ ${commit.id}`,
       content: commit.tree[previewTarget.file],
     };
-  }, [previewTarget, state, status]);
+  }, [previewTarget, state, status, t.visualizer.deletedFromWorking, t.visualizer.stagedDelete]);
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#0b1120]">
@@ -95,21 +97,19 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-300 uppercase">
             <FileText className="h-3.5 w-3.5 text-sky-400" />
-            <span>Working Tree &amp; Staging Area</span>
+            <span>{t.visualizer.workingAndStagingTitle}</span>
           </div>
           {!state.initialized ? (
             <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs text-amber-300">
-              Chưa git init
+              {t.visualizer.notInitializedBadge}
             </span>
           ) : isClean ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs text-emerald-300">
               <CheckCircle2 className="h-3 w-3" />
-              Working tree sạch
+              {t.visualizer.cleanBadge}
             </span>
           ) : (
-            <span className="text-xs text-slate-400">
-              Bấm tên file để xem nội dung ảo
-            </span>
+            <span className="text-xs text-slate-400">{t.visualizer.previewHint}</span>
           )}
         </div>
 
@@ -118,7 +118,7 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
             {/* Working Tree box */}
             <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
               <div className="mb-1.5 text-[11px] font-medium text-slate-400">
-                Working Tree
+                {t.visualizer.workingTreeTitle}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {status.conflicted.map((file) => (
@@ -158,7 +158,7 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
                 {status.conflicted.length === 0 &&
                   status.unstaged.length === 0 &&
                   status.untracked.length === 0 && (
-                    <span className="text-xs text-slate-500">Không có thay đổi chưa stage</span>
+                    <span className="text-xs text-slate-500">{t.visualizer.noUnstaged}</span>
                   )}
               </div>
             </div>
@@ -166,7 +166,7 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
             {/* Staging Area box */}
             <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
               <div className="mb-1.5 text-[11px] font-medium text-slate-400">
-                Staging Area (Index)
+                {t.visualizer.stagingAreaTitle}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {status.staged.map((item) => (
@@ -181,7 +181,7 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
                   </button>
                 ))}
                 {status.staged.length === 0 && (
-                  <span className="text-xs text-slate-500">Chưa có file nào được stage</span>
+                  <span className="text-xs text-slate-500">{t.visualizer.noStaged}</span>
                 )}
               </div>
             </div>
@@ -194,7 +194,7 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
               <span className="font-semibold text-sky-300">{previewFile.name}</span>
               <button
                 type="button"
-                aria-label="Đóng xem trước file"
+                aria-label={t.visualizer.closePreviewAria}
                 onClick={() => setPreviewTarget(null)}
                 className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
               >
@@ -202,7 +202,7 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
               </button>
             </div>
             <pre className="max-h-28 overflow-auto whitespace-pre-wrap text-slate-200">
-              {previewFile.content || '(file trống)'}
+              {previewFile.content || t.visualizer.emptyFile}
             </pre>
           </div>
         )}
@@ -214,7 +214,7 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
           <GitBranch className="h-3.5 w-3.5 text-violet-400" />
           <span>Commit DAG</span>
           <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] font-normal normal-case text-slate-400">
-            {layout.nodes.length} commit
+            {t.visualizer.commitCount(layout.nodes.length)}
           </span>
         </div>
 
@@ -222,22 +222,22 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
           <div className="hidden items-center gap-3 text-[11px] lg:flex">
             <span className="inline-flex items-center gap-1">
               <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />
-              main
+              {t.visualizer.legendMain}
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="h-2.5 w-2.5 rounded-full bg-violet-400" />
-              nhánh phụ
+              {t.visualizer.legendSideBranch}
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="h-2.5 w-2.5 rounded-full border border-dashed border-slate-400 bg-slate-600/40" />
-              mồ côi (orphaned)
+              {t.visualizer.legendOrphaned}
             </span>
           </div>
 
           <div className="flex items-center gap-1 rounded border border-slate-800 bg-slate-900 px-1 py-0.5">
             <button
               type="button"
-              aria-label="Thu nhỏ DAG"
+              aria-label={t.visualizer.zoomOutAria}
               onClick={() => setZoom((z) => Math.max(0.65, Number((z - 0.15).toFixed(2))))}
               className="rounded p-1 hover:bg-slate-800 hover:text-slate-200"
             >
@@ -252,7 +252,7 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
             </button>
             <button
               type="button"
-              aria-label="Phóng to DAG"
+              aria-label={t.visualizer.zoomInAria}
               onClick={() => setZoom((z) => Math.min(1.5, Number((z + 0.15).toFixed(2))))}
               className="rounded p-1 hover:bg-slate-800 hover:text-slate-200"
             >
@@ -273,10 +273,12 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
         {layout.nodes.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-sm text-slate-400">
             <GitCommitHorizontal className="h-8 w-8 text-slate-600" />
-            <p>Chưa có commit nào trên đồ thị DAG.</p>
+            <p>{t.visualizer.emptyDagTitle}</p>
             <p className="text-xs text-slate-500">
-              Hãy tạo file, chạy <code className="text-sky-300">git add</code> và{' '}
-              <code className="text-sky-300">git commit -m &quot;...&quot;</code> ở terminal bên trái.
+              {t.visualizer.emptyDagHintPrefix}{' '}
+              <code className="text-sky-300">git add</code> {t.visualizer.emptyDagHintMiddle}{' '}
+              <code className="text-sky-300">git commit -m &quot;...&quot;</code>{' '}
+              {t.visualizer.emptyDagHintSuffix}
             </p>
           </div>
         ) : (
@@ -483,13 +485,13 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
                 <span className="font-mono text-slate-300">
                   {selectedCommit.parents.length > 0
                     ? selectedCommit.parents.join(', ')
-                    : '(root commit)'}
+                    : t.visualizer.rootCommit}
                 </span>
               </div>
             </div>
             <button
               type="button"
-              aria-label="Đóng chi tiết commit"
+              aria-label={t.visualizer.closeCommitAria}
               onClick={() => setSelectedCommitId(null)}
               className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
             >
