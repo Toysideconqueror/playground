@@ -215,8 +215,8 @@ export function computeWorkingStatus(state: GitState): WorkingStatus {
 
   for (const file of headAndStagedKeys) {
     if (conflictedSet.has(file)) continue;
-    const inHead = file in headTree;
-    const inStaged = file in state.stagingArea;
+    const inHead = Object.prototype.hasOwnProperty.call(headTree, file);
+    const inStaged = Object.prototype.hasOwnProperty.call(state.stagingArea, file);
     if (!inHead && inStaged) {
       staged.push({ file, kind: 'new' });
     } else if (inHead && !inStaged) {
@@ -228,7 +228,7 @@ export function computeWorkingStatus(state: GitState): WorkingStatus {
 
   for (const file of Object.keys(state.stagingArea).sort()) {
     if (conflictedSet.has(file)) continue;
-    if (!(file in state.workingDir)) {
+    if (!Object.prototype.hasOwnProperty.call(state.workingDir, file)) {
       unstaged.push({ file, kind: 'deleted' });
     } else if (state.workingDir[file] !== state.stagingArea[file]) {
       unstaged.push({ file, kind: 'modified' });
@@ -237,7 +237,7 @@ export function computeWorkingStatus(state: GitState): WorkingStatus {
 
   for (const file of Object.keys(state.workingDir).sort()) {
     if (conflictedSet.has(file)) continue;
-    if (!(file in state.stagingArea)) {
+    if (!Object.prototype.hasOwnProperty.call(state.stagingArea, file)) {
       untracked.push(file);
     }
   }

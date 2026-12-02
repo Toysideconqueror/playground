@@ -37,6 +37,15 @@ export function ChallengeBanner<TState>({
         )}
       </div>
 
+      {/* Step-by-step instructions */}
+      {challenge.instructions.length > 0 && (
+        <ol className="mt-2 list-decimal space-y-0.5 pl-4 text-[11px] text-slate-400">
+          {challenge.instructions.map((step, idx) => (
+            <li key={idx}>{step}</li>
+          ))}
+        </ol>
+      )}
+
       {/* Live checklist */}
       <ul className="mt-2.5 space-y-1.5">
         {validation.checklist.map((item) => (

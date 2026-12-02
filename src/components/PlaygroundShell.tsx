@@ -171,6 +171,7 @@ export function PlaygroundShell({ tracks, initialTrackId }: PlaygroundShellProps
               onSubmit={handleSubmitCommand}
               onClear={() => setLines([])}
               getCompletions={(input) => activeTrack.engine.getCompletions(history.present, input)}
+              resetToken={sessionEpoch}
             />
           </div>
         </div>

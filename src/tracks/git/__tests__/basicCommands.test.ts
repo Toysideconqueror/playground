@@ -57,4 +57,17 @@ describe('basicCommands', () => {
     expect(res.nextState.branches.main).toBe(rootId);
     expect(getHeadCommitId(res.nextState)).not.toBe(rootId);
   });
+
+  it('does not mutate state on no-op git add and rejects unquoted extra args after -m', () => {
+    const base = createInitialRepoState({ 'a.txt': '1' });
+    const noopAdd = gitAdd(base, ['.']);
+    expect(noopAdd.output.exitCode).toBe(0);
+    expect(noopAdd.mutatesState).toBe(false);
+
+    const staged = gitAdd({ ...base, workingDir: { 'a.txt': '2' } }, ['.']).nextState;
+    const badCommit = gitCommit(staged, ['-m', 'fix', 'bug']);
+    expect(badCommit.output.exitCode).toBe(1);
+    expect(badCommit.mutatesState).toBe(false);
+    expect(badCommit.output.lines[0].text).toContain('quotes');
+  });
 });

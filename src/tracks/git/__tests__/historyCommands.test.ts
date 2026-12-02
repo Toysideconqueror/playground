@@ -132,4 +132,31 @@ describe('historyCommands', () => {
     expect(rbRes.mutatesState).toBe(false);
     expect(rbRes.nextState.workingDir['incoming.txt']).toBe('local-untracked');
   });
+
+  it('aborts rebase when merge conflict is active or when replaying creates a content conflict', () => {
+    let s = createInitialRepoState({ 'shared.txt': 'base' }, 'c1');
+    s = gitSwitch(s, ['-c', 'feature']).nextState;
+    s = { ...s, workingDir: { 'shared.txt': 'feat-edit' } };
+    s = gitAdd(s, ['.']).nextState;
+    s = gitCommit(s, ['-m', 'feat edit']).nextState;
+
+    s = gitSwitch(s, ['main']).nextState;
+    s = { ...s, workingDir: { 'shared.txt': 'main-edit' } };
+    s = gitAdd(s, ['.']).nextState;
+    s = gitCommit(s, ['-m', 'main edit']).nextState;
+
+    // 1. Rebase conflict aborts cleanly without mutation
+    const featState = gitSwitch(s, ['feature']).nextState;
+    const conflictRebase = gitRebase(featState, ['main']);
+    expect(conflictRebase.output.exitCode).toBe(1);
+    expect(conflictRebase.mutatesState).toBe(false);
+    expect(conflictRebase.output.lines[0].text).toContain('CONFLICT');
+
+    // 2. Active mergeState blocks rebase
+    const mergingState = gitMerge(s, ['feature']).nextState;
+    expect(mergingState.mergeState).not.toBeNull();
+    const blockedRebase = gitRebase(mergingState, ['feature']);
+    expect(blockedRebase.output.exitCode).toBe(1);
+    expect(blockedRebase.mutatesState).toBe(false);
+  });
 });

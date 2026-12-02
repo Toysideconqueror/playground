@@ -22,8 +22,9 @@ function run(state: GitState, cmd: string) {
 }
 
 describe('normalizePath', () => {
-  it('normalizes ./ prefix and rejects traversal or absolute paths', () => {
+  it('normalizes ./ prefixes and interior . segments, and rejects traversal or absolute paths', () => {
     expect(normalizePath('./README.md')).toEqual({ ok: true, path: 'README.md' });
+    expect(normalizePath('src/./app.ts')).toEqual({ ok: true, path: 'src/app.ts' });
     expect(normalizePath('../secret').ok).toBe(false);
     expect(normalizePath('/etc/passwd').ok).toBe(false);
   });
@@ -74,5 +75,16 @@ describe('executeShellCommand', () => {
     expect(res.output.exitCode).toBe(1);
     expect(res.mutatesState).toBe(false);
     expect(res.nextState.workingDir).toEqual(s.workingDir);
+  });
+
+  it('treats touch on an existing file as non-mutating and ignores Object.prototype keys', () => {
+    const s = emptyState();
+    const touchExisting = run(s, 'touch README.md');
+    expect(touchExisting.output.exitCode).toBe(0);
+    expect(touchExisting.mutatesState).toBe(false);
+
+    const protoCat = run(s, 'cat toString');
+    expect(protoCat.output.exitCode).toBe(1);
+    expect(protoCat.output.lines[0].text).toContain('No such file');
   });
 });

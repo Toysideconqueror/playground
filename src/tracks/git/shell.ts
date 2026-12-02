@@ -2,6 +2,10 @@ import type { ExecuteResult, TerminalLine } from '../../core/types';
 import type { ParsedCommand } from './parser';
 import type { GitState } from './types';
 
+export function hasOwnFile(map: Record<string, string>, file: string): boolean {
+  return Object.prototype.hasOwnProperty.call(map, file);
+}
+
 export function normalizePath(
   rawPath: string
 ): { ok: true; path: string } | { ok: false; error: string } {
@@ -12,15 +16,23 @@ export function normalizePath(
   if (cleaned.startsWith('/')) {
     return { ok: false, error: `Invalid path '${rawPath}': absolute paths are not allowed` };
   }
-  const stripped = cleaned.replace(/^(\.\/)+/, '').replace(/\/+$/, '');
+  const stripped = cleaned.replace(/\/+$/, '');
   if (!stripped || stripped === '.') {
     return { ok: false, error: `Invalid path '${rawPath}'` };
   }
-  const segments = stripped.split('/');
-  if (segments.some((seg) => seg === '..' || seg === '')) {
-    return { ok: false, error: `Invalid path '${rawPath}': path traversal is not allowed` };
+  const rawSegments = stripped.split('/');
+  const normalized: string[] = [];
+  for (const seg of rawSegments) {
+    if (seg === '' || seg === '..') {
+      return { ok: false, error: `Invalid path '${rawPath}': path traversal is not allowed` };
+    }
+    if (seg === '.') continue;
+    normalized.push(seg);
   }
-  return { ok: true, path: segments.join('/') };
+  if (normalized.length === 0) {
+    return { ok: false, error: `Invalid path '${rawPath}'` };
+  }
+  return { ok: true, path: normalized.join('/') };
 }
 
 function errResult(state: GitState, message: string): ExecuteResult<GitState> {
@@ -84,14 +96,16 @@ export function executeShellCommand(
         return errResult(state, 'touch: missing file operand');
       }
       const nextWorking = { ...state.workingDir };
+      let changed = false;
       for (const raw of args) {
         const norm = normalizePath(raw);
         if (!norm.ok) return errResult(state, `touch: ${norm.error}`);
-        if (!(norm.path in nextWorking)) {
+        if (!hasOwnFile(nextWorking, norm.path)) {
           nextWorking[norm.path] = '';
+          changed = true;
         }
       }
-      return okResult({ ...state, workingDir: nextWorking }, [], true);
+      return okResult(changed ? { ...state, workingDir: nextWorking } : state, [], changed);
     }
 
     case 'echo': {
@@ -101,7 +115,9 @@ export function executeShellCommand(
       }
       const norm = normalizePath(parsed.redirect.target);
       if (!norm.ok) return errResult(state, `echo: ${norm.error}`);
-      const existing = state.workingDir[norm.path];
+      const existing = hasOwnFile(state.workingDir, norm.path)
+        ? state.workingDir[norm.path]
+        : undefined;
       const nextContent =
         parsed.redirect.mode === 'append' && existing !== undefined && existing.length > 0
           ? `${existing}\n${content}`
@@ -124,7 +140,7 @@ export function executeShellCommand(
       for (const raw of args) {
         const norm = normalizePath(raw);
         if (!norm.ok) return errResult(state, `cat: ${norm.error}`);
-        if (!(norm.path in state.workingDir)) {
+        if (!hasOwnFile(state.workingDir, norm.path)) {
           return errResult(state, `cat: ${norm.path}: No such file or directory`);
         }
         const fileLines = state.workingDir[norm.path].split('\n');
@@ -143,7 +159,7 @@ export function executeShellCommand(
       for (const raw of args) {
         const norm = normalizePath(raw);
         if (!norm.ok) return errResult(state, `rm: ${norm.error}`);
-        if (!(norm.path in nextWorking)) {
+        if (!hasOwnFile(nextWorking, norm.path)) {
           return errResult(state, `rm: cannot remove '${norm.path}': No such file or directory`);
         }
         delete nextWorking[norm.path];

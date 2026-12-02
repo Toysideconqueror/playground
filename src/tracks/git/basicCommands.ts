@@ -6,8 +6,15 @@ import {
   getHeadTree,
   hashCommit,
 } from './refs';
-import { normalizePath } from './shell';
-import type { GitCommit, GitState } from './types';
+import { hasOwnFile, normalizePath } from './shell';
+import type { FileMap, GitCommit, GitState } from './types';
+
+function sameFileMap(a: FileMap, b: FileMap): boolean {
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every((k) => hasOwnFile(b, k) && a[k] === b[k]);
+}
 
 function fail(state: GitState, text: string): ExecuteResult<GitState> {
   return {
@@ -136,13 +143,17 @@ export function gitAdd(state: GitState, args: string[]): ExecuteResult<GitState>
 
   if (args.includes('.') || args.includes('-A') || args.includes('--all')) {
     const synced: Record<string, string> = { ...state.workingDir };
+    const hadConflicts = Boolean(state.mergeState && state.mergeState.conflictedFiles.length > 0);
+    const changed = !sameFileMap(state.stagingArea, synced) || hadConflicts;
     const nextMergeState = state.mergeState
       ? { ...state.mergeState, conflictedFiles: [] }
       : null;
     return {
-      nextState: { ...state, stagingArea: synced, mergeState: nextMergeState },
+      nextState: changed
+        ? { ...state, stagingArea: synced, mergeState: nextMergeState }
+        : state,
       output: { lines: [], exitCode: 0 },
-      mutatesState: true,
+      mutatesState: changed,
     };
   }
 
@@ -150,8 +161,8 @@ export function gitAdd(state: GitState, args: string[]): ExecuteResult<GitState>
     const norm = normalizePath(raw);
     if (!norm.ok) return fail(state, `fatal: ${norm.error}`);
     const file = norm.path;
-    const inWorking = file in state.workingDir;
-    const inStaging = file in nextStaging;
+    const inWorking = hasOwnFile(state.workingDir, file);
+    const inStaging = hasOwnFile(nextStaging, file);
     if (!inWorking && !inStaging) {
       return fail(state, `fatal: pathspec '${file}' did not match any files`);
     }
@@ -165,15 +176,23 @@ export function gitAdd(state: GitState, args: string[]): ExecuteResult<GitState>
     }
   }
 
+  const conflictsChanged = Boolean(
+    state.mergeState &&
+      remainingConflicts &&
+      remainingConflicts.length !== state.mergeState.conflictedFiles.length
+  );
+  const changed = !sameFileMap(state.stagingArea, nextStaging) || conflictsChanged;
   const nextMergeState =
     state.mergeState && remainingConflicts
       ? { ...state.mergeState, conflictedFiles: remainingConflicts }
       : state.mergeState;
 
   return {
-    nextState: { ...state, stagingArea: nextStaging, mergeState: nextMergeState },
+    nextState: changed
+      ? { ...state, stagingArea: nextStaging, mergeState: nextMergeState }
+      : state,
     output: { lines: [], exitCode: 0 },
-    mutatesState: true,
+    mutatesState: changed,
   };
 }
 
@@ -197,16 +216,16 @@ export function gitRestore(state: GitState, args: string[]): ExecuteResult<GitSt
     const file = norm.path;
 
     if (stagedFlag) {
-      if (!(file in nextStaging) && !(file in headTree)) {
+      if (!hasOwnFile(nextStaging, file) && !hasOwnFile(headTree, file)) {
         return fail(state, `error: pathspec '${file}' did not match any file(s) known to git`);
       }
-      if (file in headTree) {
+      if (hasOwnFile(headTree, file)) {
         nextStaging[file] = headTree[file];
       } else {
         delete nextStaging[file];
       }
     } else {
-      if (!(file in nextStaging)) {
+      if (!hasOwnFile(nextStaging, file)) {
         return fail(state, `error: pathspec '${file}' did not match any file(s) known to git`);
       }
       nextWorking[file] = nextStaging[file];
@@ -261,6 +280,12 @@ export function gitCommit(state: GitState, args: string[]): ExecuteResult<GitSta
   const message = mIndex !== -1 ? args[mIndex + 1] : undefined;
   if (!message || !message.trim()) {
     return fail(state, 'error: commit message required. Usage: git commit -m "<message>"');
+  }
+  if (args.length > 2 || mIndex !== 0) {
+    return fail(
+      state,
+      'error: unexpected arguments after -m. Wrap multi-word commit messages in quotes, e.g. git commit -m "fix bug".'
+    );
   }
 
   const status = computeWorkingStatus(state);

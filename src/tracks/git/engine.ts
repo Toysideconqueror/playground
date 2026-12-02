@@ -12,7 +12,7 @@ import { gitBranch, gitCheckout, gitMerge, gitSwitch } from './branchCommands';
 import { gitCherryPick, gitRebase, gitReset } from './historyCommands';
 import { parseCommand } from './parser';
 import { createInitialRepoState } from './refs';
-import { executeShellCommand } from './shell';
+import { executeShellCommand, hasOwnFile, normalizePath } from './shell';
 import type { GitState } from './types';
 
 const SHELL_COMMANDS = ['ls', 'touch', 'echo', 'cat', 'rm', 'pwd', 'clear', 'help', 'git'];
@@ -129,22 +129,57 @@ export const gitEngine: TrackEngine<GitState> = {
       };
     }
 
-    const shellRes = executeShellCommand(state, parsed.command);
-    if (shellRes) return shellRes;
-
     const [cmd, ...args] = parsed.command.argv;
-    if (cmd === 'git') {
-      return executeGitCommand(state, args);
+    const shellRes = executeShellCommand(state, parsed.command);
+    let result: ExecuteResult<GitState>;
+    if (shellRes) {
+      result = shellRes;
+    } else if (cmd === 'git') {
+      result = executeGitCommand(state, args);
+    } else {
+      return {
+        nextState: state,
+        output: {
+          lines: [
+            {
+              text: `sh: command not found: ${cmd} (type "help" for available commands)`,
+              kind: 'stderr',
+            },
+          ],
+          exitCode: 127,
+        },
+        mutatesState: false,
+      };
     }
 
-    return {
-      nextState: state,
-      output: {
-        lines: [{ text: `sh: command not found: ${cmd} (type "help" for available commands)`, kind: 'stderr' }],
-        exitCode: 127,
-      },
-      mutatesState: false,
-    };
+    // Apply stdout redirection for non-echo commands (echo already handles its own redirect in shell.ts)
+    if (parsed.command.redirect && cmd !== 'echo' && result.output.exitCode === 0) {
+      const norm = normalizePath(parsed.command.redirect.target);
+      if (!norm.ok) {
+        return {
+          nextState: state,
+          output: { lines: [{ text: `${cmd}: ${norm.error}`, kind: 'stderr' }], exitCode: 1 },
+          mutatesState: false,
+        };
+      }
+      const captured = result.output.lines.map((l) => l.text).join('\n');
+      const baseWorking = result.nextState.workingDir;
+      const existing = hasOwnFile(baseWorking, norm.path) ? baseWorking[norm.path] : undefined;
+      const nextContent =
+        parsed.command.redirect.mode === 'append' && existing !== undefined && existing.length > 0
+          ? `${existing}\n${captured}`
+          : captured;
+      return {
+        nextState: {
+          ...result.nextState,
+          workingDir: { ...baseWorking, [norm.path]: nextContent },
+        },
+        output: { lines: [], exitCode: 0 },
+        mutatesState: true,
+      };
+    }
+
+    return result;
   },
 
   getPrompt(state: GitState): string {

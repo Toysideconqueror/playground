@@ -91,6 +91,9 @@ export function parseCommand(raw: string): ParseResult {
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i];
     if (!tok.quoted && (tok.value === '>' || tok.value === '>>')) {
+      if (redirect) {
+        return { ok: false, error: 'Syntax error: multiple redirections are not supported' };
+      }
       const nextTok = tokens[i + 1];
       if (!nextTok || (!nextTok.quoted && (nextTok.value === '>' || nextTok.value === '>>'))) {
         return { ok: false, error: 'Syntax error: missing redirect target' };

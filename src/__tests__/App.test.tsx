@@ -29,5 +29,9 @@ describe('App end-to-end flow', () => {
     await user.type(input, 'git commit -m "first"{Enter}');
 
     expect(screen.getByText(/Hoàn thành/i)).toBeInTheDocument();
+
+    // Reset restores clean challenge state
+    await user.click(screen.getByRole('button', { name: /reset/i }));
+    expect(screen.queryByText(/Hoàn thành/i)).not.toBeInTheDocument();
   });
 });

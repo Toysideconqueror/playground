@@ -27,10 +27,12 @@ describe('parseCommand', () => {
     });
   });
 
-  it('rejects unclosed quotes and missing redirect target', () => {
+  it('rejects unclosed quotes, missing redirect target, and multiple redirects', () => {
     const unclosed = parseCommand('git commit -m "unclosed');
     expect(unclosed.ok).toBe(false);
     const dangling = parseCommand('echo hi >');
     expect(dangling.ok).toBe(false);
+    const duplicate = parseCommand('echo hi > a.txt > b.txt');
+    expect(duplicate.ok).toBe(false);
   });
 });

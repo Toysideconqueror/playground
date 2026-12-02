@@ -29,5 +29,43 @@ describe('Terminal', () => {
 
     await user.keyboard('{ArrowUp}');
     expect(input).toHaveValue('git status');
+
+    await user.keyboard('{ArrowDown}');
+    expect(input).toHaveValue('');
+
+    await user.keyboard('{Control>}l{/Control}');
+    expect(onClear).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears input and autocomplete suggestions when resetToken changes', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <Terminal
+        lines={[]}
+        prompt="~/repo (main) $"
+        onSubmit={vi.fn()}
+        onClear={vi.fn()}
+        getCompletions={(val) => (val === 'git ' ? ['git status', 'git switch'] : [])}
+        resetToken={0}
+      />
+    );
+
+    const input = screen.getByRole('textbox', { name: /terminal/i });
+    await user.type(input, 'git ');
+    await user.keyboard('{Tab}');
+    expect(screen.getByRole('button', { name: 'git status' })).toBeInTheDocument();
+
+    rerender(
+      <Terminal
+        lines={[]}
+        prompt="~/repo (main) $"
+        onSubmit={vi.fn()}
+        onClear={vi.fn()}
+        getCompletions={() => []}
+        resetToken={1}
+      />
+    );
+    expect(input).toHaveValue('');
+    expect(screen.queryByRole('button', { name: 'git status' })).not.toBeInTheDocument();
   });
 });

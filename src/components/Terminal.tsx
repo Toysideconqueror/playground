@@ -8,6 +8,7 @@ export interface TerminalProps {
   onSubmit: (command: string) => void;
   onClear: () => void;
   getCompletions: (input: string) => string[];
+  resetToken?: number;
 }
 
 function lineClass(kind: TerminalLineKind): string {
@@ -46,6 +47,7 @@ export function Terminal({
   onSubmit,
   onClear,
   getCompletions,
+  resetToken,
 }: TerminalProps) {
   const [input, setInput] = useState('');
   const [history, setHistory] = useState<string[]>([]);
@@ -55,6 +57,14 @@ export function Terminal({
 
   const inputRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (resetToken === undefined) return;
+    setInput('');
+    setSuggestions([]);
+    setHistoryIdx(-1);
+    setDraft('');
+  }, [resetToken]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView?.({ block: 'end' });
@@ -139,7 +149,11 @@ export function Terminal({
   return (
     <div
       className="flex h-full min-h-0 flex-col bg-[#0a0f1d] font-mono text-sm"
-      onClick={() => inputRef.current?.focus()}
+      onClick={() => {
+        if (!window.getSelection()?.toString()) {
+          inputRef.current?.focus();
+        }
+      }}
     >
       <div className="flex shrink-0 items-center justify-between border-b border-slate-800/90 bg-slate-900/80 px-3.5 py-2 text-xs text-slate-400">
         <div className="flex items-center gap-2">
