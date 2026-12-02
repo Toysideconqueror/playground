@@ -20,4 +20,22 @@ describe('GitVisualizer', () => {
     await user.click(nodeBtn);
     expect(screen.getByText(s.commits[headId].message)).toBeInTheDocument();
   });
+
+  it('shows staged snapshot for staged pills and updates live preview when state changes', async () => {
+    const user = userEvent.setup();
+    let s = gitEngine.createSandboxState();
+    s = gitEngine.execute(s, 'echo "staged-v1" > note.txt').nextState;
+    s = gitEngine.execute(s, 'git add note.txt').nextState;
+    s = gitEngine.execute(s, 'echo "working-v2" > note.txt').nextState;
+
+    const { rerender } = render(<GitVisualizer state={s} />);
+    const stagedPill = screen.getByRole('button', { name: /note\.txt\s*new/i });
+    await user.click(stagedPill);
+    expect(screen.getByText('staged-v1')).toBeInTheDocument();
+
+    // After committing, preview clears because file is no longer in staged diff
+    const nextState = gitEngine.execute(s, 'git commit -m "save"').nextState;
+    rerender(<GitVisualizer state={nextState} />);
+    expect(screen.queryByText('staged-v1')).not.toBeInTheDocument();
+  });
 });

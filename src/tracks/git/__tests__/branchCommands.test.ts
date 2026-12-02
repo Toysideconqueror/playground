@@ -100,4 +100,20 @@ describe('branchCommands', () => {
     expect(blocked.mutatesState).toBe(false);
     expect(blocked.nextState.workingDir['app.txt']).toBe('dirty-local');
   });
+
+  it('aborts merge when an untracked file would be overwritten', () => {
+    let s = createInitialRepoState({ 'a.txt': 'v1' });
+    s = gitSwitch(s, ['-c', 'feature']).nextState;
+    s = { ...s, workingDir: { ...s.workingDir, 'new.txt': 'from-feature' } };
+    s = gitAdd(s, ['.']).nextState;
+    s = gitCommit(s, ['-m', 'add new.txt']).nextState;
+
+    s = gitSwitch(s, ['main']).nextState;
+    s = { ...s, workingDir: { ...s.workingDir, 'new.txt': 'local-untracked' } };
+
+    const blocked = gitMerge(s, ['feature']);
+    expect(blocked.output.exitCode).toBe(1);
+    expect(blocked.mutatesState).toBe(false);
+    expect(blocked.nextState.workingDir['new.txt']).toBe('local-untracked');
+  });
 });

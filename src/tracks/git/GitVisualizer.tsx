@@ -18,9 +18,14 @@ export interface GitVisualizerProps {
   lastCommand?: string;
 }
 
+type PreviewTarget =
+  | { source: 'working'; file: string }
+  | { source: 'staged'; file: string }
+  | { source: 'commit'; file: string; commitId: string };
+
 export function GitVisualizer({ state }: GitVisualizerProps) {
   const [selectedCommitId, setSelectedCommitId] = useState<string | null>(null);
-  const [previewFile, setPreviewFile] = useState<{ name: string; content: string } | null>(null);
+  const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
   const [zoom, setZoom] = useState(1);
 
   const status = useMemo(() => computeWorkingStatus(state), [state]);
@@ -32,20 +37,56 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
     status.untracked.length === 0 &&
     status.conflicted.length === 0;
 
-  const selectedCommit = selectedCommitId ? state.commits[selectedCommitId] : null;
-  const selectedNode = selectedCommitId
-    ? layout.nodes.find((n) => n.id === selectedCommitId) ?? null
+  const selectedCommit = selectedCommitId ? state.commits[selectedCommitId] ?? null : null;
+  const selectedNode = selectedCommit
+    ? layout.nodes.find((n) => n.id === selectedCommit.id) ?? null
     : null;
 
-  const openWorkingPreview = (file: string) => {
-    const content =
-      file in state.workingDir
-        ? state.workingDir[file]
-        : file in state.stagingArea
-          ? state.stagingArea[file]
-          : '(đã xóa khỏi Working Tree)';
-    setPreviewFile((prev) => (prev?.name === file ? null : { name: file, content }));
+  const togglePreview = (target: PreviewTarget) => {
+    setPreviewTarget((prev) =>
+      prev &&
+      prev.source === target.source &&
+      prev.file === target.file &&
+      (prev.source !== 'commit' || (target.source === 'commit' && prev.commitId === target.commitId))
+        ? null
+        : target
+    );
   };
+
+  const previewFile = useMemo<{ name: string; content: string } | null>(() => {
+    if (!previewTarget) return null;
+    if (previewTarget.source === 'working') {
+      const stillVisible =
+        status.conflicted.includes(previewTarget.file) ||
+        status.untracked.includes(previewTarget.file) ||
+        status.unstaged.some((u) => u.file === previewTarget.file);
+      if (!stillVisible) return null;
+      return {
+        name: `${previewTarget.file} (Working Tree)`,
+        content:
+          previewTarget.file in state.workingDir
+            ? state.workingDir[previewTarget.file]
+            : '(đã xóa khỏi Working Tree)',
+      };
+    }
+    if (previewTarget.source === 'staged') {
+      const stillStaged = status.staged.some((s) => s.file === previewTarget.file);
+      if (!stillStaged) return null;
+      return {
+        name: `${previewTarget.file} (Staging Area)`,
+        content:
+          previewTarget.file in state.stagingArea
+            ? state.stagingArea[previewTarget.file]
+            : '(đã stage lệnh xóa file)',
+      };
+    }
+    const commit = state.commits[previewTarget.commitId];
+    if (!commit || !(previewTarget.file in commit.tree)) return null;
+    return {
+      name: `${previewTarget.file} @ ${commit.id}`,
+      content: commit.tree[previewTarget.file],
+    };
+  }, [previewTarget, state, status]);
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#0b1120]">
@@ -84,7 +125,7 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
                   <button
                     key={`conf-${file}`}
                     type="button"
-                    onClick={() => openWorkingPreview(file)}
+                    onClick={() => togglePreview({ source: 'working', file })}
                     className="inline-flex items-center gap-1 rounded border border-rose-500/50 bg-rose-500/15 px-2 py-0.5 font-mono text-xs text-rose-200 hover:bg-rose-500/25"
                   >
                     <AlertTriangle className="h-3 w-3 text-rose-400" />
@@ -96,7 +137,7 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
                   <button
                     key={`un-${item.file}`}
                     type="button"
-                    onClick={() => openWorkingPreview(item.file)}
+                    onClick={() => togglePreview({ source: 'working', file: item.file })}
                     className="inline-flex items-center gap-1 rounded border border-orange-500/40 bg-orange-500/15 px-2 py-0.5 font-mono text-xs text-orange-200 hover:bg-orange-500/25"
                   >
                     {item.file}
@@ -107,7 +148,7 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
                   <button
                     key={`ut-${file}`}
                     type="button"
-                    onClick={() => openWorkingPreview(file)}
+                    onClick={() => togglePreview({ source: 'working', file })}
                     className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 font-mono text-xs text-amber-200 hover:bg-amber-500/25"
                   >
                     {file}
@@ -132,7 +173,7 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
                   <button
                     key={`st-${item.file}`}
                     type="button"
-                    onClick={() => openWorkingPreview(item.file)}
+                    onClick={() => togglePreview({ source: 'staged', file: item.file })}
                     className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-xs text-emerald-200 hover:bg-emerald-500/25"
                   >
                     {item.file}
@@ -154,7 +195,7 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
               <button
                 type="button"
                 aria-label="Đóng xem trước file"
-                onClick={() => setPreviewFile(null)}
+                onClick={() => setPreviewTarget(null)}
                 className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
               >
                 <X className="h-3.5 w-3.5" />
@@ -465,9 +506,10 @@ export function GitVisualizer({ state }: GitVisualizerProps) {
                   key={file}
                   type="button"
                   onClick={() =>
-                    setPreviewFile({
-                      name: `${file} @ ${selectedCommit.id}`,
-                      content: selectedCommit.tree[file],
+                    togglePreview({
+                      source: 'commit',
+                      file,
+                      commitId: selectedCommit.id,
                     })
                   }
                   className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-slate-200 hover:border-sky-500"

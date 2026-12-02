@@ -137,7 +137,16 @@ export function computeDagLayout(state: GitState): DagLayout {
     list.sort((a, b) => (a === 'main' ? -1 : b === 'main' ? 1 : a.localeCompare(b)));
   }
 
-  // 4. Construct DagNodes
+  // 4. Construct DagNodes (compute dynamic top padding so lane-0 branch/HEAD badges never clip)
+  let maxLane0Stack = 0;
+  for (const id of state.commitOrder) {
+    if ((laneById.get(id) ?? 0) !== 0) continue;
+    const branchCount = (branchesByCommit.get(id) ?? []).length;
+    const stack = branchCount + (headCommitId === id ? 1 : 0);
+    if (stack > maxLane0Stack) maxLane0Stack = stack;
+  }
+  const topPad = Math.max(PAD_Y, 26 + maxLane0Stack * 22 + 24);
+
   const nodes: DagNode[] = [];
   const nodeById = new Map<string, DagNode>();
   let maxCol = 0;
@@ -159,7 +168,7 @@ export function computeDagLayout(state: GitState): DagLayout {
       lane,
       col,
       x: PAD_X + col * COL_GAP,
-      y: PAD_Y + lane * LANE_GAP,
+      y: topPad + lane * LANE_GAP,
       color: orphaned ? ORPHAN_COLOR : LANE_COLORS[lane % LANE_COLORS.length],
       orphaned,
       isHead: headCommitId === id,
@@ -196,6 +205,6 @@ export function computeDagLayout(state: GitState): DagLayout {
     nodes,
     edges,
     width: Math.max(420, PAD_X * 2 + maxCol * COL_GAP + 40),
-    height: Math.max(220, PAD_Y * 2 + maxLane * LANE_GAP + 40),
+    height: Math.max(220, topPad + PAD_Y + maxLane * LANE_GAP + 40),
   };
 }

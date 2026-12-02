@@ -31,6 +31,26 @@ function hasDirtyIndexOrWorking(state: GitState): boolean {
   return status.staged.length > 0 || status.unstaged.length > 0;
 }
 
+function getAncestorSet(state: GitState, startId: string): Set<string> {
+  const visited = new Set<string>();
+  const queue: string[] = [startId];
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    const commit = state.commits[id];
+    if (!commit) continue;
+    for (const p of commit.parents) {
+      if (!visited.has(p)) queue.push(p);
+    }
+  }
+  return visited;
+}
+
+function findUntrackedCollisions(untracked: string[], incomingTree: FileMap): string[] {
+  return untracked.filter((f) => f in incomingTree).sort();
+}
+
 export function gitRebase(state: GitState, args: string[]): ExecuteResult<GitState> {
   const guard = requireRepo(state);
   if (guard) return guard;
@@ -66,14 +86,22 @@ export function gitRebase(state: GitState, args: string[]): ExecuteResult<GitSta
     };
   }
 
+  const untrackedFiles = computeWorkingStatus(state).untracked;
   const untrackedOverlay: FileMap = {};
-  for (const f of computeWorkingStatus(state).untracked) {
+  for (const f of untrackedFiles) {
     untrackedOverlay[f] = state.workingDir[f];
   }
 
   // Fast-forward rebase if HEAD is ancestor of target
   if (isAncestor(state, headId, targetId)) {
     const targetTree = state.commits[targetId].tree;
+    const collisions = findUntrackedCollisions(untrackedFiles, targetTree);
+    if (collisions.length > 0) {
+      return fail(
+        state,
+        `error: The following untracked working tree files would be overwritten by rebase: ${collisions.join(', ')}`
+      );
+    }
     const nextBranches = { ...state.branches };
     let nextHead = state.head;
     if (state.head.type === 'branch') {
@@ -102,16 +130,18 @@ export function gitRebase(state: GitState, args: string[]): ExecuteResult<GitSta
     return fail(state, 'fatal: cannot rebase commits with no common ancestor');
   }
 
-  // Collect commits from headId back to lcaId (chronological order)
+  // Collect all non-merge commits reachable from headId that are not ancestors of targetId
+  const upstreamAncestors = getAncestorSet(state, targetId);
+  const headAncestors = getAncestorSet(state, headId);
   const toReplay: GitCommit[] = [];
-  let cursor: string | undefined = headId;
-  while (cursor && cursor !== lcaId) {
-    const c: GitCommit | undefined = state.commits[cursor];
-    if (!c) break;
-    toReplay.push(c);
-    cursor = c.parents[0];
+  for (const id of headAncestors) {
+    if (upstreamAncestors.has(id)) continue;
+    const c = state.commits[id];
+    if (c && c.parents.length <= 1) {
+      toReplay.push(c);
+    }
   }
-  toReplay.reverse();
+  toReplay.sort((a, b) => a.seq - b.seq);
 
   let currentTipId = targetId;
   let currentTipTree: FileMap = { ...state.commits[targetId].tree };
@@ -143,6 +173,14 @@ export function gitRebase(state: GitState, args: string[]): ExecuteResult<GitSta
     currentTipId = newId;
     currentTipTree = merged;
     nextSeq++;
+  }
+
+  const replayCollisions = findUntrackedCollisions(untrackedFiles, currentTipTree);
+  if (replayCollisions.length > 0) {
+    return fail(
+      state,
+      `error: The following untracked working tree files would be overwritten by rebase: ${replayCollisions.join(', ')}`
+    );
   }
 
   const nextBranches = { ...state.branches };
@@ -287,8 +325,17 @@ export function gitCherryPick(state: GitState, args: string[]): ExecuteResult<Gi
     );
   }
 
+  const untrackedFiles = computeWorkingStatus(state).untracked;
+  const cpCollisions = findUntrackedCollisions(untrackedFiles, merged);
+  if (cpCollisions.length > 0) {
+    return fail(
+      state,
+      `error: The following untracked working tree files would be overwritten by cherry-pick: ${cpCollisions.join(', ')}`
+    );
+  }
+
   const untrackedOverlay: FileMap = {};
-  for (const f of computeWorkingStatus(state).untracked) {
+  for (const f of untrackedFiles) {
     untrackedOverlay[f] = state.workingDir[f];
   }
 

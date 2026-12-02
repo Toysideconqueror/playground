@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createInitialRepoState, getHeadCommitId, getReachableCommitIds } from '../refs';
 import { gitAdd, gitCommit } from '../basicCommands';
-import { gitSwitch } from '../branchCommands';
+import { gitMerge, gitSwitch } from '../branchCommands';
 import { gitRebase, gitReset, gitCherryPick } from '../historyCommands';
 
 describe('historyCommands', () => {
@@ -77,5 +77,59 @@ describe('historyCommands', () => {
     expect(res.output.exitCode).toBe(0);
     expect(res.nextState.workingDir['pick.txt']).toBe('picked');
     expect(res.nextState.commits[res.nextState.branches.main].message).toBe('pick me');
+  });
+
+  it('rebases a branch containing a prior merge commit without replaying root or pre-LCA commits', () => {
+    let s = createInitialRepoState({ 'README.md': 'v1' }, 'c1');
+    s = gitSwitch(s, ['-c', 'feature']).nextState;
+    s = { ...s, workingDir: { ...s.workingDir, 'feat.txt': 'f1' } };
+    s = gitAdd(s, ['.']).nextState;
+    s = gitCommit(s, ['-m', 'f1']).nextState;
+
+    s = gitSwitch(s, ['main']).nextState;
+    s = { ...s, workingDir: { ...s.workingDir, 'README.md': 'v2' } };
+    s = gitAdd(s, ['.']).nextState;
+    s = gitCommit(s, ['-m', 'c2']).nextState;
+
+    // Merge main into feature (creates merge commit whose parents[1] is c2)
+    s = gitSwitch(s, ['feature']).nextState;
+    s = gitMerge(s, ['main']).nextState;
+
+    // Advance main again
+    s = gitSwitch(s, ['main']).nextState;
+    s = { ...s, workingDir: { ...s.workingDir, 'c3.txt': '3' } };
+    s = gitAdd(s, ['.']).nextState;
+    s = gitCommit(s, ['-m', 'c3']).nextState;
+    const c3Id = getHeadCommitId(s)!;
+
+    // Rebase feature onto main: should replay ONLY f1 onto c3, never c1
+    s = gitSwitch(s, ['feature']).nextState;
+    const res = gitRebase(s, ['main']);
+    expect(res.output.exitCode).toBe(0);
+    const tipId = getHeadCommitId(res.nextState)!;
+    expect(res.nextState.commits[tipId].message).toBe('f1');
+    expect(res.nextState.commits[tipId].parents).toEqual([c3Id]);
+  });
+
+  it('aborts rebase and cherry-pick when an untracked file would be overwritten', () => {
+    let s = createInitialRepoState({ 'base.txt': '1' }, 'c1');
+    s = gitSwitch(s, ['-c', 'feature']).nextState;
+    s = { ...s, workingDir: { ...s.workingDir, 'incoming.txt': 'from-feature' } };
+    s = gitAdd(s, ['.']).nextState;
+    s = gitCommit(s, ['-m', 'add incoming']).nextState;
+    const featId = getHeadCommitId(s)!;
+
+    s = gitSwitch(s, ['main']).nextState;
+    s = { ...s, workingDir: { ...s.workingDir, 'incoming.txt': 'local-untracked' } };
+
+    const cpRes = gitCherryPick(s, [featId]);
+    expect(cpRes.output.exitCode).toBe(1);
+    expect(cpRes.mutatesState).toBe(false);
+    expect(cpRes.nextState.workingDir['incoming.txt']).toBe('local-untracked');
+
+    const rbRes = gitRebase(s, ['feature']);
+    expect(rbRes.output.exitCode).toBe(1);
+    expect(rbRes.mutatesState).toBe(false);
+    expect(rbRes.nextState.workingDir['incoming.txt']).toBe('local-untracked');
   });
 });

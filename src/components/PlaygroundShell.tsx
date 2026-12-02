@@ -38,6 +38,7 @@ export function PlaygroundShell({ tracks, initialTrackId }: PlaygroundShellProps
     loadCompletedChallenges(activeTrack.id)
   );
   const [helpOpen, setHelpOpen] = useState(false);
+  const [sessionEpoch, setSessionEpoch] = useState(0);
 
   const activeChallenge = useMemo(() => {
     if (!selectedModeValue.startsWith('challenge:')) return null;
@@ -57,6 +58,7 @@ export function PlaygroundShell({ tracks, initialTrackId }: PlaygroundShellProps
   const loadMode = (track: AnyLearningTrack, modeValue: string) => {
     setSelectedModeValue(modeValue);
     setLastCommand(undefined);
+    setSessionEpoch((n) => n + 1);
     if (modeValue.startsWith('challenge:')) {
       const cid = modeValue.slice('challenge:'.length);
       const ch = track.challenges.find((c) => c.id === cid);
@@ -175,7 +177,11 @@ export function PlaygroundShell({ tracks, initialTrackId }: PlaygroundShellProps
 
         {/* Right Pane: Track Visualizer (Working/Staging + Commit DAG for Git) */}
         <div className="min-h-0">
-          <Visualizer state={history.present} lastCommand={lastCommand} />
+          <Visualizer
+            key={`${activeTrack.id}:${selectedModeValue}:${sessionEpoch}`}
+            state={history.present}
+            lastCommand={lastCommand}
+          />
         </div>
       </main>
 

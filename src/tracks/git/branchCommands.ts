@@ -369,6 +369,13 @@ export function gitMerge(state: GitState, args: string[]): ExecuteResult<GitStat
 
   // Fast-forward merge
   if (isAncestor(state, headId, targetId)) {
+    const ffCollisions = status.untracked.filter((f) => f in targetTree).sort();
+    if (ffCollisions.length > 0) {
+      return fail(
+        state,
+        `error: The following untracked working tree files would be overwritten by merge: ${ffCollisions.join(', ')}`
+      );
+    }
     const nextBranches = { ...state.branches };
     let nextHead = state.head;
     if (state.head.type === 'branch') {
@@ -400,6 +407,14 @@ export function gitMerge(state: GitState, args: string[]): ExecuteResult<GitStat
   const baseTree = lcaId ? state.commits[lcaId].tree : {};
   const headTree = getHeadTree(state);
   const { merged, conflicts } = threeWayMergeTrees(baseTree, headTree, targetTree, targetName);
+
+  const mergeCollisions = status.untracked.filter((f) => f in merged).sort();
+  if (mergeCollisions.length > 0) {
+    return fail(
+      state,
+      `error: The following untracked working tree files would be overwritten by merge: ${mergeCollisions.join(', ')}`
+    );
+  }
 
   if (conflicts.length > 0) {
     const nextStaging: FileMap = { ...merged };

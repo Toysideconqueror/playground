@@ -33,4 +33,13 @@ describe('computeDagLayout', () => {
     expect(orphanedNodes[0].message).toBe('to be orphaned');
     expect(layout.edges.every((e) => e.fromId && e.toId)).toBe(true);
   });
+
+  it('reserves enough top padding so stacked branch and HEAD badges never clip above y=0', () => {
+    const s = execAll(['git branch feature', 'git branch dev']);
+    const layout = computeDagLayout(s);
+    const mainNode = layout.nodes.find((n) => n.branches.includes('main'))!;
+    // 3 branches + 1 HEAD badge stacked upward above node.y - 26 at 22px each + 9px half-height
+    const headTopY = mainNode.y - 26 - mainNode.branches.length * 22 - 14 - 9;
+    expect(headTopY).toBeGreaterThanOrEqual(8);
+  });
 });

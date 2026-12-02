@@ -29,5 +29,10 @@ describe('storage', () => {
     });
     expect(loadCompletedChallenges('git')).toEqual([]);
     expect(markChallengeCompleted('git', 'first-commit')).toEqual(['first-commit']);
+    expect(markChallengeCompleted('git', 'branch-and-commit')).toEqual([
+      'first-commit',
+      'branch-and-commit',
+    ]);
+    expect(loadCompletedChallenges('git')).toEqual(['first-commit', 'branch-and-commit']);
   });
 });
