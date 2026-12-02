@@ -101,20 +101,21 @@ export function resolveRef(
   }
 
   // Apply ^ and ~N hops along first-parent lineage
+  let currentId: string = commitId;
   const hopPattern = /~(\d*)|\^/g;
   let hopMatch: RegExpExecArray | null;
   while ((hopMatch = hopPattern.exec(modifiers)) !== null) {
     const steps = hopMatch[0] === '^' ? 1 : hopMatch[1] === '' ? 1 : Number(hopMatch[1]);
     for (let i = 0; i < steps; i++) {
-      const commit = state.commits[commitId];
+      const commit: GitCommit | undefined = state.commits[currentId];
       if (!commit || commit.parents.length === 0) {
         return { ok: false, error: `fatal: ambiguous argument '${ref}': unknown revision` };
       }
-      commitId = commit.parents[0];
+      currentId = commit.parents[0];
     }
   }
 
-  return { ok: true, commitId };
+  return { ok: true, commitId: currentId };
 }
 
 export function getReachableCommitIds(state: GitState): Set<string> {
