@@ -1,0 +1,27 @@
+name: Task for AI
+description: Work you want an AI agent to do, with clear limits.
+title: "[AI] "
+labels: ["ai-task"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What should be true when this is done?
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: Files or areas the agent may touch, and what it must not touch.
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: How a reviewer can check it (tests, screens, commands).
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: "To hand this to Claude, comment `@claude` with the request after the issue is created."
